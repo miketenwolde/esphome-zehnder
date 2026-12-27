@@ -337,8 +337,7 @@ std::optional<OperationResult> ZehnderFanProtocol::handle_frame_(const Frame &fr
 std::optional<OperationResult> ZehnderFanProtocol::handle_timeout_() {
     this->attempt_++;
     if (this->attempt_ < this->max_attempts_) {
-        ESP_LOGW(TAG, "No reply after %u %s.", this->max_attempts_,
-             this->max_attempts_ == 1 ? "attempt" : "attempts");
+        ESP_LOGD(TAG, "No reply, retrying (%u/%u)", this->attempt_, this->max_attempts_);
         this->transmit_();
         return std::nullopt;
     }
@@ -350,7 +349,8 @@ std::optional<OperationResult> ZehnderFanProtocol::handle_timeout_() {
         return this->finish_(true);
     }
 
-    ESP_LOGW(TAG, "No reply after %u attempts.", this->max_attempts_);
+    ESP_LOGW(TAG, "No reply after %u %s.", this->max_attempts_,
+             this->max_attempts_ == 1 ? "attempt" : "attempts");
     return this->finish_(false);
 }
 
@@ -471,7 +471,6 @@ void ZehnderFanComponent::clear_pairing() {
     this->save_pairing_info_(FanPairingInfo{});
     this->pairing_info_.reset();
     this->queued_target_.reset();
-    this->timer_active_ = false;
     this->consecutive_failures_ = 0;
     this->publish_connection_state_(false);
     ESP_LOGI(TAG, "Pairing cleared.");
@@ -529,43 +528,25 @@ void ZehnderFanComponent::handle_result_(const OperationResult &result) {
         case OperationType::SET_SPEED: {
             const std::optional<Target> target = this->active_target_;
             this->active_target_.reset();
-            const bool is_timer = target.has_value() && target->timer_minutes > 0;
 
             if (!result.success) {
                 ESP_LOGW(TAG, "Failed to set fan speed.");
                 this->record_comm_result_(false);
             } else {
-                if (!is_timer && target.has_value()) {
+                if (target.has_value()) {
                     this->state = target->state;
                     this->speed = target->speed;
-                    this->timer_active_ = false;
-                } else if (is_timer) {
-                    this->timer_end_ms_ = millis() + static_cast<uint32_t>(target->timer_minutes) * uint32_t{60000};
-                    this->timer_active_ = true;
                 }
                 this->record_comm_result_(true);
             }
             // Also published on failure, so Home Assistant falls back to the last known state.
-            if (!is_timer) {
-                this->publish_state();
-            }
+            this->publish_state();
             break;
         }
 
         case OperationType::QUERY:
             if (result.success && result.reported_speed.has_value()) {
                 const uint8_t reported = *result.reported_speed;
-                this->record_comm_result_(true);
-
-                if (this->timer_active_) {
-                    if (static_cast<int32_t>(millis() - this->timer_end_ms_) < 0) {
-                        ESP_LOGD(TAG, "Timer active; keeping fan entity state untouched (unit reported speed %u).",
-                                 reported);
-                        break;
-                    }
-                    this->timer_active_ = false;
-                }
-
                 const bool prev_state = this->state;
                 const int prev_speed = this->speed;
                 if (reported == FAN_SPEED_AUTO) {
@@ -579,6 +560,7 @@ void ZehnderFanComponent::handle_result_(const OperationResult &result) {
                     this->state = true;
                     this->speed = this->speed_count_;
                 }
+                this->record_comm_result_(true);
 
                 if (this->state != prev_state || this->speed != prev_speed) {
                     ESP_LOGD(TAG, "Home Assistant state synchronized from unit (speed %u).", reported);
