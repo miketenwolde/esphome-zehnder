@@ -66,8 +66,7 @@ its list of remotes.
   unhealthy after `failure_threshold` consecutive communication failures (default: `3`) and
   recovers on the next valid reply.
 - `id(ventilation_fan).set_speed_with_timer(speed, minutes)` runs at a speed (1-`speed_count`)
-  for a number of minutes, after which the unit returns to its previous speed by itself. The
-  state of the fan entity is not changed by this.
+  for a number of minutes, after which the unit returns to its previous speed by itself.
 
 ## Credits
 
