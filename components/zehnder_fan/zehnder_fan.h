@@ -278,8 +278,6 @@ protected:
     std::optional<Target> active_target_;
     bool pairing_requested_{false};
     uint32_t last_query_ms_{0};
-    bool timer_active_{false};
-    uint32_t timer_end_ms_{0};
     int speed_count_{4};
     uint8_t failure_threshold_{3};
     uint8_t consecutive_failures_{0};
