@@ -242,7 +242,8 @@ public:
     /// Forget the unit we are paired with.
     void clear_pairing();
     /// Run at `speed` (1-speed_count) for `minutes`, after which the unit returns to its previous speed
-    /// by itself. The state of the fan entity is left untouched.
+    /// by itself. The fan entity reflects the unit's current state, including timer overrides and
+    /// subsequent changes from a physical remote.
     void set_speed_with_timer(int speed, uint8_t minutes);
 
 protected:
